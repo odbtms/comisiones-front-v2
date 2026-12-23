@@ -1,71 +1,123 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 /* Modo oscuro por clase: las utilidades dark:* responden a .dark en <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+/* Paleta única: grises del sistema + un solo acento. Cambia sola en oscuro. */
+:root {
+  --fondo: #f2f2f7;
+  --hoja: #f2f2f7;
+  --tarjeta: #ffffff;
+  --relleno: #e4e4ea;
+  --tinta: #000000;
+  --tinta-2: #66666b;
+  --tinta-3: #aeaeb2;
+  --linea: rgb(60 60 67 / 0.18);
+  --acento: #0068e0;
+  --peligro: #d70015;
+}
+.dark {
+  --fondo: #000000;
+  --hoja: #1c1c1e;
+  --tarjeta: #1c1c1e;
+  --relleno: #1c1c1e;
+  --tinta: #ffffff;
+  --tinta-2: #98989f;
+  --tinta-3: #636366;
+  --linea: rgb(84 84 88 / 0.6);
+  --acento: #0a84ff;
+  --peligro: #ff453a;
+}
+/* Dentro de una hoja las tarjetas suben un nivel, como en iOS. */
+.dark [role="dialog"] { --tarjeta: #2c2c2e; }
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --color-fondo: var(--fondo);
+  --color-hoja: var(--hoja);
+  --color-tarjeta: var(--tarjeta);
+  --color-relleno: var(--relleno);
+  --color-tinta: var(--tinta);
+  --color-tinta-2: var(--tinta-2);
+  --color-tinta-3: var(--tinta-3);
+  --color-linea: var(--linea);
+  --color-acento: var(--acento);
+  --color-acento-fondo: #0068e0;
+  --color-peligro: var(--peligro);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-html, body, #root {
-  min-height: 100dvh;
+html {
+  background: var(--fondo);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
 }
 body {
   margin: 0;
+  color: var(--tinta);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
-/* Fondo del documento para que no aparezca blanco detrás de la tarjeta. */
-html { background: #eaedf1; transition: background-color 250ms ease; }
-html.dark { background: #0d0f12; }
+button {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+[role="dialog"]:focus-visible, input:focus-visible, textarea:focus-visible { outline: none; }
 
-/* ---------- Animaciones (bottom-sheet, fade, scale) ---------- */
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes slideUp {
-  from { transform: translateY(100%); opacity: 0.6; }
-  to   { transform: translateY(0);    opacity: 1; }
-}
-@keyframes scaleUp {
-  from { transform: scale(0.85); opacity: 0; }
-  to   { transform: scale(1);    opacity: 1; }
-}
-@keyframes appear {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* Separadores con sangría entre filas, como las listas de iOS. */
+.grupo > * + * { position: relative; }
+.grupo > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 0.5px;
+  background: var(--linea);
 }
 
-.animate-fadeIn  { animation: fadeIn 200ms ease forwards; }
-.animate-slideUp { animation: slideUp 320ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
-.animate-scaleUp { animation: scaleUp 300ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
-.animate-appear  { animation: appear 360ms cubic-bezier(0.23, 1, 0.32, 1) forwards; opacity: 0; }
+/* Al apoyar el dedo la fila se marca al instante; al soltar se desvanece. */
+.fila-tocable { transition: background-color 300ms; }
+.fila-tocable:active { background-color: var(--linea); transition-duration: 0ms; }
+
+/* Plegado de semanas: es una transición, así que se puede revertir a mitad. */
+.plegable {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 320ms var(--ease-ios), opacity 220ms ease;
+}
+.plegable[data-abierta="true"] { grid-template-rows: 1fr; opacity: 1; }
+.plegable > div { min-height: 0; overflow: hidden; }
 
 /* iOS hace zoom (y lo deja puesto) al enfocar campos con letra < 16px. */
-@media (pointer: coarse) {
-  input, textarea, select { font-size: 16px; }
-}
+input, textarea, select { font-size: 17px; }
+
 /* En iOS los campos de fecha/hora tienen ancho propio y se salen del form. */
 input[type="date"], input[type="time"] {
   -webkit-appearance: none;
   appearance: none;
   min-width: 0;
   max-width: 100%;
-  min-height: 46px;
+  color-scheme: light;
 }
-input::-webkit-date-and-time-value { text-align: left; }
+.dark input[type="date"], .dark input[type="time"] { color-scheme: dark; }
+input::-webkit-date-and-time-value { text-align: right; }
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button { display: none; }
 
 /* Ocultar scrollbar manteniendo el scroll */
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
+.no-scrollbar { scrollbar-width: none; }
+
+/* Avisos (sileo): texto neutro; el color queda solo en el ícono. */
+html [data-sileo-title] { text-transform: none; color: #fff; }
+html.dark [data-sileo-title] { color: #000; }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fadeIn, .animate-slideUp, .animate-scaleUp, .animate-appear {
-    animation-duration: 0.01ms !important;
-    opacity: 1;
-  }
+  .plegable { transition: opacity 150ms ease; }
 }

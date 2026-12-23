@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  Clock, Calendar, Briefcase, ChevronRight, Plus,
-  Search, RefreshCw, ChevronLeft, ChevronDown,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { getResumen, eliminarJornada } from '../api.js'
 import { cerrarSesion } from '../auth.js'
-import { money, horas, nombreMes, fechaCorta, lunesDeSemana, rangoSemana } from '../lib/format.js'
+import { money, horas, nombreMes, fechaCorta, lunesDeSemana, rangoSemana, diaSemana, hoyIso } from '../lib/format.js'
 import JornadaForm from './JornadaForm.jsx'
 import DetailModal from './DetailModal.jsx'
 import ProfileModal from './ProfileModal.jsx'
 import AdminModal from './AdminModal.jsx'
+import { Grupo, Accion } from './ui.jsx'
 
 // El usuario admin (el primero) tiene acceso al panel de administración.
 const ADMIN_ID = 1
@@ -29,24 +27,44 @@ export default function Panel({ usuario }) {
   const [editando, setEditando] = useState(null)          // jornada | 'nueva' | null
   const [verPerfil, setVerPerfil] = useState(false)       // abre el modal de perfil
   const [verAdmin, setVerAdmin] = useState(false)         // abre el panel de administración
-  const [colapsadas, setColapsadas] = useState(() => new Set()) // semanas plegadas (por lunes iso)
+  // Semanas que se abrieron/cerraron a mano: { lunesIso: bool }. Las que no
+  // están acá siguen la regla: solo la semana de hoy aparece desplegada.
+  const [abiertas, setAbiertas] = useState({})
+  const [tituloOculto, setTituloOculto] = useState(false) // el título grande salió de pantalla
+  const pedido = useRef(0)
+  const scroll = useRef(null)
+  const titulo = useRef(null)
 
   const esAdmin = usuario?.id === ADMIN_ID
 
   const cargar = useCallback(async () => {
+    // Al pasar meses rápido, solo cuenta la respuesta del último pedido.
+    const n = ++pedido.current
     setCargando(true)
     setError(null)
     try {
-      setResumen(await getResumen(anio, mes))
+      const r = await getResumen(anio, mes)
+      if (n === pedido.current) setResumen({ ...r, periodo: `${anio}-${mes}` })
     } catch (e) {
+      if (n !== pedido.current) return
       setError(e.message)
       setResumen(null)
     } finally {
-      setCargando(false)
+      if (n === pedido.current) setCargando(false)
     }
   }, [anio, mes])
 
   useEffect(() => { cargar() }, [cargar])
+
+  // El mes pasa a la barra de arriba cuando el título grande se va al hacer scroll.
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      ([e]) => setTituloOculto(!e.isIntersecting),
+      { root: scroll.current, rootMargin: '-60px 0px 0px 0px' },
+    )
+    obs.observe(titulo.current)
+    return () => obs.disconnect()
+  }, [])
 
   function cambiarMes(delta) {
     let m = mes + delta
@@ -57,26 +75,21 @@ export default function Panel({ usuario }) {
     setAnio(a)
   }
 
-  async function confirmarEliminar(j) {
+  async function confirmarEliminar(j, cerrar) {
     const tramo = j.entrada && j.salida ? ` (${j.entrada}–${j.salida})` : ''
     if (!window.confirm(`¿Eliminar el día ${fechaCorta(j.fecha)}${tramo}?`)) return
-    setSeleccion(null)
+    cerrar()
     try {
       // sileo.promise muestra loading y transiciona a éxito/error con la física del paquete.
       await sileo.promise(eliminarJornada(j.id), {
         loading: { title: 'Eliminando…' },
-        success: { title: 'Día eliminado', description: fechaCorta(j.fecha) },
+        success: { title: 'Día eliminado' },
         error: (e) => ({ title: 'No se pudo eliminar', description: e?.message || 'Error' }),
       })
       cargar()
     } catch {
       /* el toast de error ya lo muestra sileo.promise */
     }
-  }
-
-  function onGuardado() {
-    setEditando(null)
-    cargar()
   }
 
   const jornadas = resumen?.jornadas ?? []
@@ -96,6 +109,7 @@ export default function Panel({ usuario }) {
       const fecha = fechaCorta(j.fecha).toLowerCase()
       return (
         fecha.includes(q) ||
+        diaSemana(j.fecha).toLowerCase().includes(q) ||
         j.fecha.includes(q) ||
         (j.nota?.toLowerCase().includes(q)) ||
         (j.entrada?.includes(q)) ||
@@ -125,239 +139,144 @@ export default function Panel({ usuario }) {
       }))
   }, [filtradas])
 
-  function toggleSemana(key) {
-    setColapsadas((prev) => {
-      const next = new Set(prev)
-      next.has(key) ? next.delete(key) : next.add(key)
-      return next
-    })
-  }
+  const semanaActual = lunesDeSemana(hoyIso())
+  const buscando = busqueda.trim() !== ''
+  // Al buscar se abre todo, para que los resultados queden a la vista.
+  const estaAbierta = (key) => buscando || (abiertas[key] ?? key === semanaActual)
 
   const inicial = (usuario?.nombre || usuario?.email || '?').charAt(0).toUpperCase()
+  const mesVisible = <><span className="inline-block first-letter:uppercase">{nombreMes(mes)}</span> {anio}</>
+  // Mientras llega otro mes, lo anterior queda atenuado en vez de parpadear.
+  const desactualizado = resumen && resumen.periodo !== `${anio}-${mes}`
+  const botonBarra = 'size-11 grid place-items-center text-acento active:opacity-40 transition-opacity'
 
   return (
-    <div className="min-h-dvh bg-[#eaedf1] dark:bg-[#0d0f12] flex flex-col items-center justify-center sm:py-6 px-0 sm:px-4 font-sans antialiased text-gray-900 dark:text-gray-100 select-none">
-      <div className="w-full max-w-md bg-[#f4f6fa] dark:bg-[#15181d] sm:rounded-[40px] shadow-2xl overflow-hidden border border-gray-200/40 dark:border-white/10 p-0 flex flex-col h-dvh sm:h-[min(880px,calc(100dvh-3rem))] relative">
+    <div className="h-dvh overflow-hidden bg-fondo">
+      <div className="relative h-full max-w-md mx-auto">
+        <div ref={scroll} className="h-full overflow-y-auto overscroll-contain no-scrollbar">
 
-        {/* Notch decorativo (solo desktop) */}
-        <div className="absolute top-2 left-1/2 -translate-x-1/2 w-32 h-4 bg-black rounded-full z-40 hidden sm:block" />
-
-        {/* Contenido scrolleable */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-8 pb-32 no-scrollbar relative">
-
-          {/* Barra superior: recargar + perfil */}
-          <div className="flex justify-between items-center mb-5 mt-4 sm:mt-6">
-            <button
-              onClick={cargar}
-              className="p-2 bg-white/70 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 rounded-full text-gray-400 dark:text-gray-300 hover:text-black dark:hover:text-white shadow-sm transition active:scale-90"
-              title="Recargar"
-            >
-              <RefreshCw className={`w-4 h-4 ${cargando ? 'animate-spin' : ''}`} />
-            </button>
-
-            <button
-              onClick={() => setVerPerfil(true)}
-              title="Ver perfil"
-              className="flex items-center gap-1.5 bg-white/90 dark:bg-white/10 hover:bg-white dark:hover:bg-white/20 shadow-[0_2px_8px_rgba(0,0,0,0.03)] border border-gray-200/50 dark:border-white/10 pl-1.5 pr-3 py-1 rounded-full transition active:scale-95"
-            >
-              <span className="w-7 h-7 rounded-full bg-[#7c9deb] text-white text-xs font-bold grid place-items-center border border-white dark:border-white/20">
-                {inicial}
-              </span>
-              <span className="text-xs font-semibold text-gray-800 dark:text-gray-100 max-w-[120px] truncate">
-                {usuario?.nombre || usuario?.email || 'Cuenta'}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 text-gray-300 dark:text-gray-500" />
-            </button>
-          </div>
-
-          {/* Título */}
-          <div className="mb-3">
-            <h2 className="text-[38px] font-extrabold tracking-tight text-gray-950 dark:text-white p-0 m-0 leading-tight">
-              Comisiones
-            </h2>
-          </div>
-
-          {/* Navegación de mes */}
-          <div className="flex items-center justify-between mb-4 bg-white/80 dark:bg-white/5 border border-white/60 dark:border-white/10 rounded-full p-1 shadow-sm">
-            <button
-              onClick={() => cambiarMes(-1)}
-              className="p-2 rounded-full text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition active:scale-90"
-              aria-label="Mes anterior"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 capitalize">
-              {nombreMes(mes)} <span className="text-gray-400 dark:text-gray-500 font-medium">{anio}</span>
-            </span>
-            <button
-              onClick={() => cambiarMes(1)}
-              className="p-2 rounded-full text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 transition active:scale-90"
-              aria-label="Mes siguiente"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Balance del mes */}
-          <div className="mb-6 flex items-baseline">
-            <span className="text-[28px] font-thin text-gray-400 dark:text-gray-500 mr-1 leading-none">$</span>
-            <span className="text-[52px] font-extrabold tracking-tight text-black dark:text-white leading-none tabular-nums">
-              {(resumen?.totalGeneral ?? 0).toLocaleString('es-CL')}
-            </span>
-          </div>
-
-          {/* KPIs */}
-          <div className="grid grid-cols-3 gap-2.5 mb-7">
-            <Kpi icon={Clock} label="Horas" value={resumen ? horas(resumen.totalHoras) : '—'} />
-            <Kpi icon={Calendar} label="Días" value={resumen?.diasTrabajados ?? '—'} />
-            <Kpi icon={Briefcase} label="Base" value={money(resumen?.totalPagoBase)} small />
-          </div>
-
-          {/* Buscador */}
-          <div className="mb-5 relative">
-            <input
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por día o nota…"
-              className="w-full pl-9 pr-8 py-2.5 rounded-full bg-white dark:bg-white/5 dark:text-gray-100 dark:placeholder-gray-500 text-xs border border-gray-100 dark:border-white/10 shadow-sm focus:border-gray-300 dark:focus:border-white/20 focus:ring-0 outline-none transition"
-            />
-            <Search className="w-4 h-4 text-gray-400 dark:text-gray-500 absolute left-3.5 top-3" />
-            {busqueda && (
-              <button
-                onClick={() => setBusqueda('')}
-                className="absolute right-3 top-2 px-1 py-0.5 bg-gray-100 dark:bg-white/10 uppercase rounded text-[9px] font-bold text-gray-400 dark:text-gray-300 hover:text-black dark:hover:text-white"
+          {/* Barra: cambiar de mes, recargar y cuenta */}
+          <header className="sticky top-0 z-20 bg-fondo/85 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)]">
+            <div className="relative flex items-center justify-between h-12 px-2">
+              <div className="flex">
+                <button onClick={() => cambiarMes(-1)} className={botonBarra} aria-label="Mes anterior">
+                  <ChevronLeft className="size-6" />
+                </button>
+                <button onClick={() => cambiarMes(1)} className={botonBarra} aria-label="Mes siguiente">
+                  <ChevronRight className="size-6" />
+                </button>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`absolute left-1/2 -translate-x-1/2 text-[17px] font-semibold pointer-events-none transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`}
               >
-                Limpiar
-              </button>
-            )}
-          </div>
-
-          {/* Error */}
-          {error && (
-            <div className="bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20 rounded-2xl p-3 mb-4 text-xs text-red-700 dark:text-red-400 flex items-center justify-between gap-2">
-              <span>{error}</span>
-              <button onClick={cargar} className="font-semibold underline shrink-0">Reintentar</button>
+                {mesVisible}
+              </span>
+              <div className="flex">
+                <button onClick={cargar} className={botonBarra} aria-label="Recargar">
+                  <RefreshCw className={`size-5 ${cargando ? 'animate-spin' : ''}`} />
+                </button>
+                <button onClick={() => setVerPerfil(true)} className={botonBarra} aria-label="Ver cuenta">
+                  <span className="size-8 rounded-full bg-tinta-3/30 text-tinta text-[15px] font-medium grid place-items-center">
+                    {inicial}
+                  </span>
+                </button>
+              </div>
             </div>
-          )}
+            <div className={`h-[0.5px] bg-linea transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`} />
+          </header>
 
-          {/* Lista de días, agrupada por semana */}
-          <div className="space-y-5 pb-20">
-            {cargando && !resumen ? (
-              <div className="text-center py-10 text-sm text-gray-400 dark:text-gray-500">Cargando…</div>
-            ) : semanas.length > 0 ? (
-              semanas.map((s) => {
-                const colapsada = colapsadas.has(s.key)
-                return (
-                  <div key={s.key} className="space-y-3.5">
-                    {/* Encabezado de la semana (tocar para plegar/desplegar) */}
-                    <button
-                      onClick={() => toggleSemana(s.key)}
-                      className="w-full flex items-center justify-between px-1.5 py-1 group active:scale-[0.99] transition-transform"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ChevronDown
-                          className={`w-4 h-4 text-gray-400 dark:text-gray-500 transition-transform ${colapsada ? '-rotate-90' : ''}`}
-                        />
-                        <span className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                          {s.rango}
-                        </span>
-                        <span className="text-[10px] font-medium text-gray-400 dark:text-gray-500">
-                          {s.diasSemana} {s.diasSemana === 1 ? 'día' : 'días'}
-                        </span>
-                      </div>
-                      <span className="text-xs font-bold text-gray-600 dark:text-gray-300 tabular-nums shrink-0">
-                        {money(s.totalSemana)}
-                      </span>
-                    </button>
+          <main className="px-4 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
+            <h1 ref={titulo} className="px-1 pt-1 text-[34px] font-bold tracking-tight leading-tight">
+              {mesVisible}
+            </h1>
 
-                    {/* Días de la semana */}
-                    {!colapsada && (
-                      <div className="space-y-3.5">
-                        {s.items.map((j, i) => (
-                          <button
-                            key={j.id}
-                            onClick={() => setSeleccion(j)}
-                            style={{ animationDelay: `${i * 40}ms` }}
-                            className="animate-appear w-full text-left bg-white dark:bg-[#1b1f26] rounded-3xl p-5 border border-white/60 dark:border-white/10 shadow-[0_4px_16px_rgba(0,0,0,0.02)] dark:shadow-[0_4px_16px_rgba(0,0,0,0.3)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] hover:scale-[1.005] active:scale-[0.995] transition-all flex items-center justify-between group cursor-pointer"
-                          >
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="text-base font-extrabold text-[#111] dark:text-gray-100 tracking-tight m-0 p-0">
-                                  {fechaCorta(j.fecha)}
-                                </h4>
-                                {tramosPorFecha[j.fecha] > 1 && (
-                                  <span className="text-[9px] font-bold uppercase tracking-wide text-[#7c9deb] bg-[#7c9deb]/10 dark:bg-[#7c9deb]/20 px-1.5 py-0.5 rounded-full">
-                                    Turno partido
-                                  </span>
-                                )}
-                              </div>
-                              {j.asistio ? (
-                                <p className="text-xs font-normal text-gray-400 dark:text-gray-500 m-0 p-0">
-                                  {j.entrada ?? '—'} - {j.salida ?? '—'} · {horas(j.horas)}
-                                </p>
-                              ) : (
-                                <p className="text-xs font-medium text-amber-500 dark:text-amber-400 m-0 p-0 italic">
-                                  {j.nota || 'No asistió'}
-                                </p>
-                              )}
-                              {j.asistio && j.nota && (
-                                <p className="text-[10px] text-gray-400/90 dark:text-gray-500 font-normal truncate max-w-[180px] pt-0.5">
-                                  {j.nota}
-                                </p>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className={`text-[17px] font-extrabold tracking-tight ${j.asistio ? 'text-[#22c55e] dark:text-green-400' : 'text-gray-300 dark:text-gray-600'}`}>
-                                {money(j.total)}
-                              </span>
-                              <ChevronRight className="w-5 h-5 text-gray-300 dark:text-gray-600 group-hover:text-gray-500 dark:group-hover:text-gray-400 transition-colors" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })
-            ) : (
-              <div className="text-center py-10 bg-white/50 dark:bg-white/5 border border-dashed border-gray-200 dark:border-white/10 rounded-3xl p-6">
-                <p className="text-sm text-gray-400 dark:text-gray-500 font-medium">
-                  {busqueda
-                    ? 'No se encontraron días para la búsqueda.'
-                    : 'No hay días cargados este mes.'}
+            <div className={`transition-opacity duration-200 ${desactualizado ? 'opacity-40' : ''}`}>
+              {/* Total del mes */}
+              <div className="px-1 pt-5 pb-6">
+                <p className="text-[48px] font-bold tracking-tight leading-none tabular-nums">
+                  {money(resumen?.totalGeneral ?? 0)}
                 </p>
-                {busqueda ? (
+                <p className="mt-2.5 text-[15px] text-tinta-2 tabular-nums">
+                  {resumen
+                    ? `${horas(resumen.totalHoras)} · ${resumen.diasTrabajados} ${resumen.diasTrabajados === 1 ? 'día' : 'días'} · Base ${money(resumen.totalPagoBase)}`
+                    : cargando ? 'Cargando…' : '—'}
+                </p>
+              </div>
+
+              {/* Buscador */}
+              <div className="relative mb-5">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-[18px] text-tinta-2 pointer-events-none" />
+                <input
+                  type="text"
+                  enterKeyHint="search"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar día o nota"
+                  aria-label="Buscar día o nota"
+                  className="w-full h-10 pl-9 pr-11 rounded-[10px] bg-relleno outline-none placeholder:text-tinta-2"
+                />
+                {busqueda && (
                   <button
                     onClick={() => setBusqueda('')}
-                    className="mt-3 text-xs text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-0 top-0 size-10 grid place-items-center active:opacity-40"
                   >
-                    Limpiar búsqueda
+                    <span className="size-[18px] rounded-full bg-tinta-2 text-fondo grid place-items-center">
+                      <X className="size-3 stroke-[3]" />
+                    </span>
                   </button>
-                ) : (
-                  <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">Tocá «Nuevo día» para empezar.</p>
                 )}
               </div>
-            )}
-          </div>
 
+              {error && (
+                <Grupo>
+                  <p className="px-4 py-3 text-[15px] text-peligro">{error}</p>
+                  <Accion onClick={cargar}><span className="text-acento">Reintentar</span></Accion>
+                </Grupo>
+              )}
+
+              {/* Días agrupados por semana: solo la de hoy empieza abierta */}
+              <div className="space-y-3">
+                {semanas.map((s) => (
+                  <Semana
+                    key={s.key}
+                    semana={s}
+                    actual={s.key === semanaActual}
+                    abierta={estaAbierta(s.key)}
+                    fija={buscando}
+                    tramosPorFecha={tramosPorFecha}
+                    onToggle={() => setAbiertas((prev) => ({ ...prev, [s.key]: !estaAbierta(s.key) }))}
+                    onElegir={setSeleccion}
+                  />
+                ))}
+              </div>
+
+              {resumen && semanas.length === 0 && (
+                <div className="py-14 text-center">
+                  <p className="text-[17px] font-semibold">{buscando ? 'Sin resultados' : 'Sin días cargados'}</p>
+                  <p className="mt-1 text-[15px] text-tinta-2">
+                    {buscando ? 'Probá con otro día o nota.' : 'Tocá «Nuevo día» para empezar.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </main>
         </div>
 
-        {/* Botón flotante */}
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-[#f4f6fa] via-[#f4f6fa]/95 dark:from-[#15181d] dark:via-[#15181d]/95 to-transparent pt-12 pb-8 px-6 text-center pointer-events-none z-30">
+        {/* Botón principal */}
+        <div className="absolute bottom-0 inset-x-0 z-30 flex justify-center pointer-events-none pt-8 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-fondo to-transparent">
           <button
             onClick={() => setEditando('nueva')}
-            className="pointer-events-auto inline-flex items-center gap-1.5 bg-[#7c9deb] hover:bg-[#688edc] active:scale-95 transition-all py-3 px-6 rounded-full text-white font-semibold text-sm shadow-[0_6px_22px_rgba(124,157,235,0.4)] cursor-pointer tracking-tight"
+            className="pointer-events-auto inline-flex items-center gap-1.5 h-[50px] pl-5 pr-6 rounded-full bg-acento-fondo text-white text-[17px] font-semibold transition-[scale,opacity] duration-150 active:scale-[0.96] active:opacity-85"
           >
-            <Plus className="w-4 h-4 text-white stroke-[3px]" />
+            <Plus className="size-5 stroke-[2.5]" />
             Nuevo día
           </button>
         </div>
-
       </div>
 
-      {/* Modales */}
+      {/* Hojas */}
       {verPerfil && (
         <ProfileModal
           usuario={usuario}
@@ -373,12 +292,14 @@ export default function Panel({ usuario }) {
 
       {verAdmin && <AdminModal onClose={() => setVerAdmin(false)} />}
 
-      <DetailModal
-        jornada={seleccion}
-        onClose={() => setSeleccion(null)}
-        onEditar={(j) => { setSeleccion(null); setEditando(j) }}
-        onEliminar={confirmarEliminar}
-      />
+      {seleccion && (
+        <DetailModal
+          jornada={seleccion}
+          onClose={() => setSeleccion(null)}
+          onEditar={(j) => { setSeleccion(null); setEditando(j) }}
+          onEliminar={confirmarEliminar}
+        />
+      )}
 
       {editando && (
         <JornadaForm
@@ -386,23 +307,66 @@ export default function Panel({ usuario }) {
           anio={anio}
           mes={mes}
           onClose={() => setEditando(null)}
-          onSaved={onGuardado}
+          onSaved={cargar}
         />
       )}
     </div>
   )
 }
 
-function Kpi({ icon: Icon, label, value, small }) {
+/** Una semana: encabezado que pliega/despliega y sus días en la misma tarjeta. */
+function Semana({ semana: s, actual, abierta, fija, tramosPorFecha, onToggle, onElegir }) {
   return (
-    <div className="bg-white/80 dark:bg-white/5 backdrop-blur border border-white/60 dark:border-white/10 rounded-[20px] p-3 shadow-sm hover:shadow-md transition">
-      <div className="flex items-center gap-1 mb-2">
-        <Icon className="w-3 h-3 text-gray-400 dark:text-gray-500 stroke-[1.5]" />
-        <span className="text-gray-400/80 dark:text-gray-500 text-[10px] font-medium tracking-tight">{label}</span>
+    <section className="bg-tarjeta rounded-xl overflow-hidden">
+      <button
+        onClick={onToggle}
+        disabled={fija}
+        aria-expanded={abierta}
+        className="fila-tocable w-full flex items-center gap-3 min-h-[60px] px-4 py-2.5 text-left"
+      >
+        <span className="flex-1 min-w-0">
+          <span className="block text-[17px] font-semibold">{actual ? 'Esta semana' : s.rango}</span>
+          <span className="block text-[13px] text-tinta-2">
+            {actual && `${s.rango} · `}{s.diasSemana} {s.diasSemana === 1 ? 'día' : 'días'}
+          </span>
+        </span>
+        <span className="text-[17px] font-semibold tabular-nums">{money(s.totalSemana)}</span>
+        <ChevronRight className={`size-5 shrink-0 text-tinta-3 transition-transform duration-300 ease-ios ${abierta ? 'rotate-90' : ''}`} />
+      </button>
+
+      <div className="plegable" data-abierta={abierta} inert={!abierta}>
+        <div>
+          <div className="grupo">
+            <span className="block" />
+            {s.items.map((j) => (
+              <button
+                key={j.id}
+                onClick={() => onElegir(j)}
+                className="fila-tocable w-full flex items-center justify-between gap-3 min-h-[60px] px-4 py-2.5 text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[17px]">
+                    {diaSemana(j.fecha)} {Number(j.fecha.slice(8))}
+                  </span>
+                  <span className="block text-[13px] text-tinta-2 truncate">
+                    {j.asistio
+                      ? [
+                          `${j.entrada ?? '—'} – ${j.salida ?? '—'}`,
+                          horas(j.horas),
+                          tramosPorFecha[j.fecha] > 1 && 'Turno partido',
+                          j.nota,
+                        ].filter(Boolean).join(' · ')
+                      : j.nota || 'No asistió'}
+                  </span>
+                </span>
+                <span className={`shrink-0 text-[17px] tabular-nums ${j.asistio ? '' : 'text-tinta-2'}`}>
+                  {money(j.total)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className={`${small ? 'text-base' : 'text-xl'} font-bold text-black dark:text-gray-100 tracking-tight leading-none pt-0.5 tabular-nums`}>
-        {value}
-      </div>
-    </div>
+    </section>
   )
 }

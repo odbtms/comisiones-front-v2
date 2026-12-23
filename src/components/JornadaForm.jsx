@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { X, Calendar, Clock, DollarSign, FileText, Plus, Pencil } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { sileo } from 'sileo'
 import { crearJornada, actualizarJornada } from '../api.js'
-import { fechaCorta, estimarHoras, money } from '../lib/format.js'
+import { estimarHoras, horas, money } from '../lib/format.js'
+import Sheet from './Sheet.jsx'
+import { Grupo, Dato, Interruptor, BotonTexto } from './ui.jsx'
 
 // Defaults del backend (solo para previsualizar; el total real lo calcula el servidor).
 const VALOR_HORA_DEFAULT = 3208
@@ -43,12 +44,6 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState(null)
 
-  useEffect(() => {
-    const onEsc = (e) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onEsc)
-    return () => window.removeEventListener('keydown', onEsc)
-  }, [onClose])
-
   const set = (campo) => (e) => {
     const valor = e.target.type === 'checkbox' ? e.target.checked : e.target.value
     setForm((f) => ({ ...f, [campo]: valor }))
@@ -65,7 +60,7 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
     return { horas: h, total: Math.round(pagoBase + comision) }
   }, [form])
 
-  async function enviar(e) {
+  async function enviar(e, cerrar) {
     e.preventDefault()
     setError(null)
     setGuardando(true)
@@ -81,11 +76,9 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
     try {
       if (jornada) await actualizarJornada(jornada.id, payload)
       else await crearJornada(payload)
-      sileo.success({
-        title: jornada ? 'Cambios guardados' : 'Día agregado con éxito',
-        description: fechaCorta(form.fecha),
-      })
-      onSaved() // cierra el form (el toast vive en App, no se desmonta)
+      sileo.success({ title: jornada ? 'Cambios guardados' : 'Día agregado' })
+      onSaved() // recarga la lista mientras la hoja baja
+      cerrar()
     } catch (err) {
       setError(err.message)
       sileo.error({
@@ -96,160 +89,94 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
     }
   }
 
-  const inputClase =
-    'w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 text-gray-800 dark:text-gray-100 dark:placeholder-gray-500 focus:bg-white dark:focus:bg-white/10 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition text-sm [color-scheme:light] dark:[color-scheme:dark]'
-  const labelClase =
-    'text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-2'
+  const campo = 'flex items-center justify-between gap-4 min-h-11 px-4 text-[17px]'
+  const input = 'min-w-0 grow py-2.5 bg-transparent text-right text-tinta-2 focus:text-tinta outline-none tabular-nums placeholder:text-tinta-3'
+  const inputHora = input.replace('grow', 'grow-0')
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn" onMouseDown={onClose}>
-      <div
-        className="w-full max-w-lg bg-white dark:bg-[#15181d] rounded-t-[32px] sm:rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 flex flex-col max-h-[92dvh] overflow-hidden animate-slideUp"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        {/* Cabecera */}
-        <div className="px-6 py-5 flex items-center justify-between border-b border-gray-50 dark:border-white/5 bg-[#fafafa] dark:bg-[#1b1f26]">
-          <div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
-              {jornada ? <Pencil className="w-5 h-5 text-[#2563eb] dark:text-[#7c9deb]" /> : <Plus className="w-5 h-5 text-[#2563eb] dark:text-[#7c9deb]" />}
-              {jornada ? 'Editar día' : 'Nuevo día'}
-            </h3>
-            <p className="text-xs text-gray-400 dark:text-gray-500 font-normal">Cargá entrada, salida y ventas</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <Sheet
+      titulo={jornada ? 'Editar día' : 'Nuevo día'}
+      onClose={onClose}
+      izquierda={(cerrar) => <BotonTexto onClick={() => cerrar()}>Cancelar</BotonTexto>}
+      derecha={
+        <BotonTexto fuerte type="submit" form="form-jornada" disabled={guardando}>
+          {guardando ? 'Guardando…' : 'Guardar'}
+        </BotonTexto>
+      }
+    >
+      {(cerrar) => (
+        <form id="form-jornada" onSubmit={(e) => enviar(e, cerrar)}>
+          {error && <p role="alert" className="px-4 pb-4 text-[15px] text-peligro">{error}</p>}
 
-        {/* Cuerpo */}
-        <form onSubmit={enviar} className="p-6 overflow-y-auto space-y-5 no-scrollbar flex-1">
-
-          {/* Fecha */}
-          <div className="space-y-1">
-            <label className={labelClase}>
-              <Calendar className="w-4 h-4 text-gray-400" />
+          <Grupo>
+            <label className={campo}>
               Fecha
+              <input type="date" required value={form.fecha} onChange={set('fecha')} className={inputHora} />
             </label>
-            <input type="date" required value={form.fecha} onChange={set('fecha')} className={inputClase} />
-            {form.fecha && (
-              <p className="text-xs text-blue-600 dark:text-blue-400 font-medium pl-1">
-                Se guardará como: <strong className="font-semibold">{fechaCorta(form.fecha)}</strong>
-              </p>
-            )}
-          </div>
-
-          {/* Asistí */}
-          <label className="flex items-center gap-3 cursor-pointer select-none bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 rounded-xl px-4 py-3">
-            <input
-              type="checkbox"
-              checked={form.asistio}
-              onChange={set('asistio')}
-              className="w-5 h-5 accent-[#2563eb]"
-            />
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Asistí este día</span>
-          </label>
+            <label className={`${campo} cursor-pointer select-none py-1.5`}>
+              Asistí este día
+              <input type="checkbox" role="switch" checked={form.asistio} onChange={set('asistio')} className="peer sr-only" />
+              <span className="rounded-full peer-focus-visible:outline-2 outline-acento outline-offset-2">
+                <Interruptor activo={form.asistio} />
+              </span>
+            </label>
+          </Grupo>
 
           {form.asistio && (
             <>
-              {/* Horas */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className={labelClase}><Clock className="w-4 h-4 text-gray-400" /> Entrada</label>
-                  <input type="time" value={form.entrada} onChange={set('entrada')} className={inputClase} />
-                </div>
-                <div className="space-y-1">
-                  <label className={labelClase}><Clock className="w-4 h-4 text-gray-400" /> Salida</label>
-                  <input type="time" value={form.salida} onChange={set('salida')} className={inputClase} />
-                </div>
-              </div>
+              <Grupo>
+                <label className={campo}>
+                  Entrada
+                  <input type="time" value={form.entrada} onChange={set('entrada')} className={inputHora} />
+                </label>
+                <label className={campo}>
+                  Salida
+                  <input type="time" value={form.salida} onChange={set('salida')} className={inputHora} />
+                </label>
+              </Grupo>
 
-              {/* Duración */}
-              <div className="bg-blue-50/50 dark:bg-blue-500/10 rounded-xl p-3 flex justify-between items-center text-xs border border-blue-50 dark:border-blue-500/20">
-                <span className="font-medium text-blue-700 dark:text-blue-300">Duración calculada (con colación):</span>
-                <span className="font-bold bg-blue-100 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300 px-2.5 py-1 rounded-lg">
-                  {estim.horas} h
-                </span>
-              </div>
-
-              {/* Ventas y valor hora */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className={labelClase}><DollarSign className="w-4 h-4 text-green-500" /> Ventas brutas</label>
+              <Grupo>
+                <label className={campo}>
+                  Ventas con IVA
                   <input
-                    type="number" min="0" step="1" inputMode="numeric"
-                    placeholder="con IVA"
-                    value={form.ventasBrutas} onChange={set('ventasBrutas')}
-                    className={`${inputClase} font-semibold`}
+                    type="number" min="0" step="1" inputMode="numeric" placeholder="0"
+                    value={form.ventasBrutas} onChange={set('ventasBrutas')} className={input}
                   />
-                </div>
-                <div className="space-y-1">
-                  <label className={labelClase}><DollarSign className="w-4 h-4 text-yellow-500" /> Valor hora</label>
+                </label>
+                <label className={campo}>
+                  Valor hora
                   <input
-                    type="number" min="0" step="1" inputMode="numeric"
-                    placeholder={`def. ${VALOR_HORA_DEFAULT}`}
-                    value={form.valorHora} onChange={set('valorHora')}
-                    className={`${inputClase} font-semibold`}
+                    type="number" min="0" step="1" inputMode="numeric" placeholder={String(VALOR_HORA_DEFAULT)}
+                    value={form.valorHora} onChange={set('valorHora')} className={input}
                   />
-                </div>
-              </div>
+                </label>
+              </Grupo>
             </>
           )}
 
-          {/* Nota */}
-          <div className="space-y-1">
-            <label className={labelClase}>
-              <FileText className="w-4 h-4 text-gray-400" />
-              Nota {form.asistio && <span className="text-gray-300 dark:text-gray-600 normal-case font-normal">(opcional)</span>}
-            </label>
+          <Grupo>
             <textarea
+              aria-label="Nota"
               value={form.nota}
               onChange={set('nota')}
               maxLength={200}
               rows={2}
-              placeholder={form.asistio ? 'Detalles del día…' : 'feriado / no fui'}
-              className={`${inputClase} resize-none`}
+              placeholder={form.asistio ? 'Nota (opcional)' : 'Motivo: feriado, no fui…'}
+              className="block w-full px-4 py-3 bg-transparent resize-none outline-none placeholder:text-tinta-3"
             />
-          </div>
+          </Grupo>
 
-          {error && <p className="text-red-500 dark:text-red-400 text-sm font-medium">{error}</p>}
-
-          {/* Estimado */}
           {form.asistio && (
-            <div className="mt-2 bg-slate-900 dark:bg-black/40 dark:border dark:border-white/10 text-white rounded-2xl p-4 flex justify-between items-center shadow-lg">
-              <div>
-                <p className="text-[10px] uppercase tracking-wider font-semibold text-gray-400">Total estimado del día</p>
-                <p className="text-xs font-normal text-gray-400">El servidor calcula el valor final</p>
-              </div>
-              <p className="text-2xl font-bold tracking-tight text-white tabular-nums">
-                {money(estim.total)}
-              </p>
-            </div>
+            <>
+              <Grupo>
+                <Dato label="Horas (con colación)">{horas(estim.horas)}</Dato>
+                <Dato label="Total estimado" fuerte>{money(estim.total)}</Dato>
+              </Grupo>
+              <p className="-mt-4 px-4 text-[13px] text-tinta-2">El valor final se calcula al guardar.</p>
+            </>
           )}
-
-          {/* Acciones */}
-          <div className="flex gap-3 pt-2 pb-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-4 rounded-xl border border-gray-200 dark:border-white/15 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/10 font-semibold text-sm transition active:scale-95"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={guardando}
-              className="flex-1 py-4 rounded-xl bg-[#2563eb] text-white hover:bg-blue-700 font-bold text-sm tracking-wide shadow-lg hover:shadow-xl active:scale-[0.99] transition duration-200 disabled:opacity-60"
-            >
-              {guardando ? 'Guardando…' : jornada ? 'Guardar cambios' : 'Agregar día'}
-            </button>
-          </div>
-
         </form>
-      </div>
-    </div>
+      )}
+    </Sheet>
   )
 }

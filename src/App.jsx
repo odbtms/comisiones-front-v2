@@ -48,7 +48,7 @@ export default function App() {
       <Toaster
         position="top-center"
         theme={tema}
-        offset={{ top: 16 }}
+        offset={{ top: 'max(12px, env(safe-area-inset-top, 0px))' }}
         options={{ roundness: 16 }}
       />
       {autenticado ? <Panel usuario={usuario} /> : <Login />}

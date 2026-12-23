@@ -16,7 +16,7 @@ export function aplicarTema(tema) {
   document.documentElement.classList.toggle('dark', oscuro)
   // Color del chrome del navegador móvil (barra de estado).
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', oscuro ? '#0d0f12' : '#eaedf1')
+  if (meta) meta.setAttribute('content', oscuro ? '#000000' : '#f2f2f7')
 }
 
 /** Guarda y aplica el tema; avisa con 'theme-changed'. */

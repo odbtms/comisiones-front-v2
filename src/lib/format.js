@@ -100,3 +100,17 @@ export function estimarHoras(entrada, salida) {
   if (h > 8) h -= 1
   return Math.round(h * 100) / 100
 }
+
+const diasLargos = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+/** "2026-05-12" -> "Martes" */
+export function diaSemana(iso) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return diasLargos[new Date(y, m - 1, d).getDay()]
+}
+
+/** La fecha de hoy (hora local) como "2026-05-12". */
+export function hoyIso() {
+  const f = new Date()
+  return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`
+}
