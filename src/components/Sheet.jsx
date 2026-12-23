@@ -13,14 +13,17 @@ const esCelular = () => window.matchMedia('(max-width: 639px)').matches
  * hacia abajo, tocando el fondo o con Esc, y siempre sale por donde entró.
  *
  * `children`, `izquierda` y `derecha` pueden ser funciones: reciben `cerrar`,
- * que anima la salida y recién después desmonta. `cerrar(fn)` ejecuta `fn` en
- * lugar de `onClose` al terminar (ej: pasar del detalle al formulario).
+ * que anima la salida y recién después desmonta. Mientras baja no bloquea lo de
+ * atrás y se la puede volver a agarrar, salvo con `cerrar({ definitivo: true })`
+ * (ej: ya se guardó o se pasó a otra hoja).
  */
 export default function Sheet({ titulo, izquierda, derecha, onClose, children }) {
+  const raiz = useRef(null)
   const panel = useRef(null)
   const fondo = useRef(null)
   const arrastre = useRef(null)
   const cerrando = useRef(false)
+  const definitiva = useRef(false)
   const alCerrar = useRef(onClose)
   useEffect(() => { alCerrar.current = onClose })
 
@@ -43,17 +46,17 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
     return p.animate([desde, hasta], opciones)
   }, [])
 
-  const cerrar = useCallback((despues, ms = CERRAR_MS) => {
+  const cerrar = useCallback(({ definitivo = false, ms = CERRAR_MS } = {}) => {
+    if (definitivo) definitiva.current = true
     if (cerrando.current) return
     cerrando.current = true
-    animar(false, ms).onfinish = () => {
-      if (typeof despues === 'function') despues()
-      else alCerrar.current()
-    }
+    raiz.current.style.pointerEvents = 'none' // los toques pasan a la lista
+    animar(false, ms).onfinish = () => alCerrar.current()
   }, [animar])
 
   useEffect(() => {
     const previo = document.activeElement
+    const p = panel.current
     cerrando.current = false
     animar(true, ABRIR_MS, true)
     panel.current.focus({ preventScroll: true })
@@ -61,7 +64,9 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
     window.addEventListener('keydown', onEsc)
     return () => {
       window.removeEventListener('keydown', onEsc)
-      previo?.focus?.({ preventScroll: true })
+      // Devuelve el foco solo si otra hoja no lo tomó mientras esta bajaba.
+      const foco = document.activeElement
+      if (!foco || foco === document.body || p.contains(foco)) previo?.focus?.({ preventScroll: true })
     }
   }, [animar, cerrar])
 
@@ -73,13 +78,16 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
   }
 
   function onPointerDown(e) {
-    if (cerrando.current || !esCelular() || e.button !== 0 || e.target.closest('button')) return
+    if (definitiva.current || !esCelular() || e.button !== 0 || e.target.closest('button')) return
     const p = panel.current
     const y0 = new DOMMatrixReadOnly(getComputedStyle(p).transform).m42
     arrastre.current = {
       inicio: e.clientY - y0, alto: p.offsetHeight, y: y0,
       puntos: [{ y: e.clientY, t: e.timeStamp }],
     }
+    // Si estaba bajando, agarrarla cancela el cierre.
+    cerrando.current = false
+    raiz.current.style.pointerEvents = ''
     mover(y0)
     for (const el of [p, fondo.current]) el.getAnimations().forEach((a) => a.cancel())
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -103,8 +111,10 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
     const seCierra = e.type === 'pointerup' && a.y + velocidad * 500 > a.alto * 0.5
     if (seCierra) {
       const resta = Math.max(0, a.alto - a.y)
-      const ms = velocidad > 0 ? Math.min(CERRAR_MS, Math.max(120, (resta / velocidad) * 1.5)) : CERRAR_MS
-      cerrar(undefined, ms)
+      // CURVA arranca a 2,25 veces su velocidad media: con esta duración la hoja
+      // sigue exactamente a la velocidad que traía el dedo.
+      const ms = velocidad > 0 ? Math.min(ABRIR_MS, Math.max(120, (resta / velocidad) * 2.25)) : CERRAR_MS
+      cerrar({ ms })
     } else {
       animar(true, ABRIR_MS)
     }
@@ -117,7 +127,7 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
   const pintar = (nodo) => (typeof nodo === 'function' ? nodo(cerrar) : nodo)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <div ref={raiz} className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div ref={fondo} className="absolute inset-0 bg-black/40" onClick={() => cerrar()} />
       <div
         ref={panel}
@@ -128,7 +138,7 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
         className="relative w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden outline-none bg-fondo dark:bg-hoja rounded-t-[14px] sm:rounded-[14px]"
       >
         <div
-          className="shrink-0 touch-none select-none"
+          className="shrink-0 touch-none select-none pointer-events-auto"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={soltar}

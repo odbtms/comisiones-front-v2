@@ -62,7 +62,7 @@ export default function ProfileModal({ usuario, resumen, anio, mes, esAdmin, onO
               <Interruptor activo={oscuro} />
             </Accion>
             {esAdmin && (
-              <Accion onClick={() => cerrar(onOpenAdmin)}>
+              <Accion onClick={() => { cerrar({ definitivo: true }); onOpenAdmin() }}>
                 Administración
                 <ChevronRight className="size-5 text-tinta-3" />
               </Accion>

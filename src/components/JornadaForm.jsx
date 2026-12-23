@@ -78,7 +78,7 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
       else await crearJornada(payload)
       sileo.success({ title: jornada ? 'Cambios guardados' : 'Día agregado' })
       onSaved() // recarga la lista mientras la hoja baja
-      cerrar()
+      cerrar({ definitivo: true })
     } catch (err) {
       setError(err.message)
       sileo.error({

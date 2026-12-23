@@ -11,7 +11,7 @@ export default function DetailModal({ jornada: j, onClose, onEditar, onEliminar 
     <Sheet
       titulo={fechaCorta(j.fecha)}
       onClose={onClose}
-      izquierda={(cerrar) => <BotonTexto onClick={() => cerrar(() => onEditar(j))}>Editar</BotonTexto>}
+      izquierda={(cerrar) => <BotonTexto onClick={() => { cerrar({ definitivo: true }); onEditar(j) }}>Editar</BotonTexto>}
       derecha={(cerrar) => <BotonTexto fuerte onClick={() => cerrar()}>Listo</BotonTexto>}
     >
       {(cerrar) => (

@@ -23,10 +23,10 @@ export default function Panel({ usuario }) {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
   const [busqueda, setBusqueda] = useState('')
-  const [seleccion, setSeleccion] = useState(null)       // jornada para ver detalle
-  const [editando, setEditando] = useState(null)          // jornada | 'nueva' | null
-  const [verPerfil, setVerPerfil] = useState(false)       // abre el modal de perfil
-  const [verAdmin, setVerAdmin] = useState(false)         // abre el panel de administración
+  // Hojas en pantalla. Es una lista porque una puede estar bajando mientras ya
+  // se abrió la siguiente: { id, tipo: 'perfil'|'admin'|'detalle'|'form', jornada }.
+  const [hojas, setHojas] = useState([])
+  const proximaHoja = useRef(0)
   // Semanas que se abrieron/cerraron a mano: { lunesIso: bool }. Las que no
   // están acá siguen la regla: solo la semana de hoy aparece desplegada.
   const [abiertas, setAbiertas] = useState({})
@@ -66,6 +66,11 @@ export default function Panel({ usuario }) {
     return () => obs.disconnect()
   }, [])
 
+  function abrirHoja(tipo, jornada = null) {
+    const id = ++proximaHoja.current
+    setHojas((hs) => [...hs, { id, tipo, jornada }])
+  }
+
   function cambiarMes(delta) {
     let m = mes + delta
     let a = anio
@@ -78,7 +83,7 @@ export default function Panel({ usuario }) {
   async function confirmarEliminar(j, cerrar) {
     const tramo = j.entrada && j.salida ? ` (${j.entrada}–${j.salida})` : ''
     if (!window.confirm(`¿Eliminar el día ${fechaCorta(j.fecha)}${tramo}?`)) return
-    cerrar()
+    cerrar({ definitivo: true })
     try {
       // sileo.promise muestra loading y transiciona a éxito/error con la física del paquete.
       await sileo.promise(eliminarJornada(j.id), {
@@ -176,7 +181,7 @@ export default function Panel({ usuario }) {
                 <button onClick={cargar} className={botonBarra} aria-label="Recargar">
                   <RefreshCw className={`size-5 ${cargando ? 'animate-spin' : ''}`} />
                 </button>
-                <button onClick={() => setVerPerfil(true)} className={botonBarra} aria-label="Ver cuenta">
+                <button onClick={() => abrirHoja('perfil')} className={botonBarra} aria-label="Ver cuenta">
                   <span className="size-8 rounded-full bg-tinta-3/30 text-tinta text-[15px] font-medium grid place-items-center">
                     {inicial}
                   </span>
@@ -247,7 +252,7 @@ export default function Panel({ usuario }) {
                     fija={buscando}
                     tramosPorFecha={tramosPorFecha}
                     onToggle={() => setAbiertas((prev) => ({ ...prev, [s.key]: !estaAbierta(s.key) }))}
-                    onElegir={setSeleccion}
+                    onElegir={(j) => abrirHoja('detalle', j)}
                   />
                 ))}
               </div>
@@ -267,7 +272,7 @@ export default function Panel({ usuario }) {
         {/* Botón principal */}
         <div className="absolute bottom-0 inset-x-0 z-30 flex justify-center pointer-events-none pt-8 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-fondo to-transparent">
           <button
-            onClick={() => setEditando('nueva')}
+            onClick={() => abrirHoja('form')}
             className="pointer-events-auto inline-flex items-center gap-1.5 h-[50px] pl-5 pr-6 rounded-full bg-acento-fondo text-white text-[17px] font-semibold transition-[scale,opacity] duration-150 active:scale-[0.96] active:opacity-85"
           >
             <Plus className="size-5 stroke-[2.5]" />
@@ -277,39 +282,37 @@ export default function Panel({ usuario }) {
       </div>
 
       {/* Hojas */}
-      {verPerfil && (
-        <ProfileModal
-          usuario={usuario}
-          resumen={resumen}
-          anio={anio}
-          mes={mes}
-          esAdmin={esAdmin}
-          onOpenAdmin={() => { setVerPerfil(false); setVerAdmin(true) }}
-          onClose={() => setVerPerfil(false)}
-          onLogout={cerrarSesion}
-        />
-      )}
-
-      {verAdmin && <AdminModal onClose={() => setVerAdmin(false)} />}
-
-      {seleccion && (
-        <DetailModal
-          jornada={seleccion}
-          onClose={() => setSeleccion(null)}
-          onEditar={(j) => { setSeleccion(null); setEditando(j) }}
-          onEliminar={confirmarEliminar}
-        />
-      )}
-
-      {editando && (
-        <JornadaForm
-          jornada={editando === 'nueva' ? null : editando}
-          anio={anio}
-          mes={mes}
-          onClose={() => setEditando(null)}
-          onSaved={cargar}
-        />
-      )}
+      {hojas.map(({ id, tipo, jornada }) => {
+        const onClose = () => setHojas((hs) => hs.filter((h) => h.id !== id))
+        if (tipo === 'perfil') {
+          return (
+            <ProfileModal
+              key={id}
+              usuario={usuario}
+              resumen={resumen}
+              anio={anio}
+              mes={mes}
+              esAdmin={esAdmin}
+              onOpenAdmin={() => abrirHoja('admin')}
+              onClose={onClose}
+              onLogout={cerrarSesion}
+            />
+          )
+        }
+        if (tipo === 'admin') return <AdminModal key={id} onClose={onClose} />
+        if (tipo === 'detalle') {
+          return (
+            <DetailModal
+              key={id}
+              jornada={jornada}
+              onClose={onClose}
+              onEditar={(j) => abrirHoja('form', j)}
+              onEliminar={confirmarEliminar}
+            />
+          )
+        }
+        return <JornadaForm key={id} jornada={jornada} anio={anio} mes={mes} onClose={onClose} onSaved={cargar} />
+      })}
     </div>
   )
 }
