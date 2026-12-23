@@ -136,14 +136,14 @@ export default function Panel({ usuario }) {
   const inicial = (usuario?.nombre || usuario?.email || '?').charAt(0).toUpperCase()
 
   return (
-    <div className="min-h-screen bg-[#eaedf1] dark:bg-[#0d0f12] flex flex-col items-center justify-center sm:py-6 px-0 sm:px-4 font-sans antialiased text-gray-900 dark:text-gray-100 select-none">
-      <div className="w-full max-w-md bg-[#f4f6fa] dark:bg-[#15181d] sm:rounded-[40px] shadow-2xl overflow-hidden border border-gray-200/40 dark:border-white/10 p-0 flex flex-col min-h-screen sm:min-h-0 sm:h-[880px] relative">
+    <div className="min-h-dvh bg-[#eaedf1] dark:bg-[#0d0f12] flex flex-col items-center justify-center sm:py-6 px-0 sm:px-4 font-sans antialiased text-gray-900 dark:text-gray-100 select-none">
+      <div className="w-full max-w-md bg-[#f4f6fa] dark:bg-[#15181d] sm:rounded-[40px] shadow-2xl overflow-hidden border border-gray-200/40 dark:border-white/10 p-0 flex flex-col h-dvh sm:h-[min(880px,calc(100dvh-3rem))] relative">
 
         {/* Notch decorativo (solo desktop) */}
         <div className="absolute top-2 left-1/2 -translate-x-1/2 w-32 h-4 bg-black rounded-full z-40 hidden sm:block" />
 
         {/* Contenido scrolleable */}
-        <div className="flex-1 overflow-y-auto px-6 pt-8 pb-32 no-scrollbar relative">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-8 pb-32 no-scrollbar relative">
 
           {/* Barra superior: recargar + perfil */}
           <div className="flex justify-between items-center mb-5 mt-4 sm:mt-6">

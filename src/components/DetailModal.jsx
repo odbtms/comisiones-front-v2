@@ -20,7 +20,7 @@ export default function DetailModal({ jornada, onClose, onEditar, onEliminar }) 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fadeIn" onMouseDown={onClose}>
       <div
-        className="w-full max-w-md bg-white dark:bg-[#15181d] rounded-t-[32px] sm:rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 flex flex-col max-h-[88vh] overflow-hidden animate-slideUp"
+        className="w-full max-w-md bg-white dark:bg-[#15181d] rounded-t-[32px] sm:rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 flex flex-col max-h-[88dvh] overflow-hidden animate-slideUp"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Franja de color */}

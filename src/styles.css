@@ -42,6 +42,20 @@ html.dark { background: #0d0f12; }
 .animate-scaleUp { animation: scaleUp 300ms cubic-bezier(0.23, 1, 0.32, 1) forwards; }
 .animate-appear  { animation: appear 360ms cubic-bezier(0.23, 1, 0.32, 1) forwards; opacity: 0; }
 
+/* iOS hace zoom (y lo deja puesto) al enfocar campos con letra < 16px. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px; }
+}
+/* En iOS los campos de fecha/hora tienen ancho propio y se salen del form. */
+input[type="date"], input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+}
+input::-webkit-date-and-time-value { text-align: left; }
+
 /* Ocultar scrollbar manteniendo el scroll */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar {
