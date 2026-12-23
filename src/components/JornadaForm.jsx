@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
+import { X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { crearJornada, actualizarJornada } from '../api.js'
 import { estimarHoras, horas, money } from '../lib/format.js'
 import Sheet from './Sheet.jsx'
-import { Grupo, Dato, Interruptor, BotonTexto } from './ui.jsx'
+import { Grupo, Interruptor, BotonCabecera, BotonIcono } from './ui.jsx'
 
 // Defaults del backend (solo para previsualizar; el total real lo calcula el servidor).
 const VALOR_HORA_DEFAULT = 3208
@@ -89,23 +90,30 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
     }
   }
 
-  const campo = 'flex items-center justify-between gap-4 min-h-11 px-4 text-[17px]'
-  const input = 'min-w-0 grow py-2.5 bg-transparent text-right text-tinta-2 focus:text-tinta outline-none tabular-nums placeholder:text-tinta-3'
-  const inputHora = input.replace('grow', 'grow-0')
+  const campo = 'flex items-center justify-between gap-4 min-h-[54px] px-4 text-[16px] whitespace-nowrap'
+  const input = 'w-0 grow py-2.5 bg-transparent text-right font-medium outline-none tabular-nums placeholder:text-tinta-3'
+  const inputHora = 'min-w-0 h-9 px-3 rounded-full bg-relleno font-medium text-center outline-none tabular-nums'
 
   return (
     <Sheet
       titulo={jornada ? 'Editar día' : 'Nuevo día'}
       onClose={onClose}
-      izquierda={(cerrar) => <BotonTexto onClick={() => cerrar()}>Cancelar</BotonTexto>}
+      izquierda={(cerrar) => <BotonIcono icono={X} label="Cancelar" onClick={() => cerrar()} />}
       derecha={
-        <BotonTexto fuerte type="submit" form="form-jornada" disabled={guardando}>
+        <BotonCabecera type="submit" form="form-jornada" disabled={guardando}>
           {guardando ? 'Guardando…' : 'Guardar'}
-        </BotonTexto>
+        </BotonCabecera>
       }
     >
       {(cerrar) => (
         <form id="form-jornada" onSubmit={(e) => enviar(e, cerrar)}>
+          <div className="px-2 pt-1 pb-5">
+            <p className="text-[44px] font-semibold tracking-[-0.04em] leading-none tabular-nums">{money(estim.total)}</p>
+            <p className="mt-2.5 text-[15px] text-tinta-2">
+              {form.asistio ? `Estimado · ${horas(estim.horas)} con colación` : 'Los días sin asistir no se pagan'}
+            </p>
+          </div>
+
           {error && <p role="alert" className="px-4 pb-4 text-[15px] text-peligro">{error}</p>}
 
           <Grupo>
@@ -113,7 +121,7 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
               Fecha
               <input type="date" required value={form.fecha} onChange={set('fecha')} className={inputHora} />
             </label>
-            <label className={`${campo} cursor-pointer select-none py-1.5`}>
+            <label className={`${campo} cursor-pointer select-none`}>
               Asistí este día
               <input type="checkbox" role="switch" checked={form.asistio} onChange={set('asistio')} className="peer sr-only" />
               <span className="rounded-full peer-focus-visible:outline-2 outline-acento outline-offset-2">
@@ -166,15 +174,6 @@ export default function JornadaForm({ jornada, anio, mes, onClose, onSaved }) {
             />
           </Grupo>
 
-          {form.asistio && (
-            <>
-              <Grupo>
-                <Dato label="Horas (con colación)">{horas(estim.horas)}</Dato>
-                <Dato label="Total estimado" fuerte>{money(estim.total)}</Dato>
-              </Grupo>
-              <p className="-mt-4 px-4 text-[13px] text-tinta-2">El valor final se calcula al guardar.</p>
-            </>
-          )}
         </form>
       )}
     </Sheet>

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { getResumen, eliminarJornada } from '../api.js'
 import { cerrarSesion } from '../auth.js'
-import { money, horas, nombreMes, fechaCorta, lunesDeSemana, rangoSemana, diaSemana, hoyIso } from '../lib/format.js'
+import { money, horas, nombreMes, fechaCorta, lunesDeSemana, rangoSemana, diaFecha, diaSemana, hoyIso } from '../lib/format.js'
 import JornadaForm from './JornadaForm.jsx'
 import DetailModal from './DetailModal.jsx'
 import ProfileModal from './ProfileModal.jsx'
 import AdminModal from './AdminModal.jsx'
+import { useConfirmar } from './Confirmar.jsx'
 import { Grupo, Accion } from './ui.jsx'
 
 // El usuario admin (el primero) tiene acceso al panel de administración.
@@ -27,6 +28,7 @@ export default function Panel({ usuario }) {
   // se abrió la siguiente: { id, tipo: 'perfil'|'admin'|'detalle'|'form', jornada }.
   const [hojas, setHojas] = useState([])
   const proximaHoja = useRef(0)
+  const [confirmar, confirmacion] = useConfirmar()
   // Semanas que se abrieron/cerraron a mano: { lunesIso: bool }. Las que no
   // están acá siguen la regla: solo la semana de hoy aparece desplegada.
   const [abiertas, setAbiertas] = useState({})
@@ -81,8 +83,13 @@ export default function Panel({ usuario }) {
   }
 
   async function confirmarEliminar(j, cerrar) {
-    const tramo = j.entrada && j.salida ? ` (${j.entrada}–${j.salida})` : ''
-    if (!window.confirm(`¿Eliminar el día ${fechaCorta(j.fecha)}${tramo}?`)) return
+    const tramo = j.entrada && j.salida ? `, de ${j.entrada} a ${j.salida}` : ''
+    const ok = await confirmar({
+      titulo: '¿Eliminar este día?',
+      texto: `${diaSemana(j.fecha)} ${Number(j.fecha.slice(8))}${tramo}. No se puede deshacer.`,
+      accion: 'Eliminar',
+    })
+    if (!ok) return
     cerrar({ definitivo: true })
     try {
       // sileo.promise muestra loading y transiciona a éxito/error con la física del paquete.
@@ -134,7 +141,7 @@ export default function Panel({ usuario }) {
       grupos.get(key).push(j)
     }
     return [...grupos.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => b.localeCompare(a)) // la más nueva arriba: la actual se ve al abrir
       .map(([key, items]) => ({
         key,
         rango: rangoSemana(key),
@@ -153,65 +160,68 @@ export default function Panel({ usuario }) {
   const mesVisible = <><span className="inline-block first-letter:uppercase">{nombreMes(mes)}</span> {anio}</>
   // Mientras llega otro mes, lo anterior queda atenuado en vez de parpadear.
   const desactualizado = resumen && resumen.periodo !== `${anio}-${mes}`
-  const botonBarra = 'size-11 grid place-items-center text-acento active:opacity-40 transition-opacity'
+  const botonBarra = 'size-11 grid place-items-center active:opacity-40 transition-opacity'
 
   return (
     <div className="h-dvh overflow-hidden bg-fondo">
       <div className="relative h-full max-w-md mx-auto">
         <div ref={scroll} className="h-full overflow-y-auto overscroll-contain no-scrollbar">
 
-          {/* Barra: cambiar de mes, recargar y cuenta */}
-          <header className="sticky top-0 z-20 bg-fondo/85 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)]">
-            <div className="relative flex items-center justify-between h-12 px-2">
-              <div className="flex">
+          {/* Controles flotantes: cambiar de mes, recargar y cuenta */}
+          <header className="sticky top-0 z-20 px-4 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pointer-events-none">
+            <div
+              aria-hidden="true"
+              className={`absolute inset-x-0 top-0 -bottom-6 bg-linear-to-b from-fondo from-50% to-transparent transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`}
+            />
+            <div className="relative flex items-center justify-between h-12 *:pointer-events-auto">
+              <div className="vidrio flex rounded-full">
                 <button onClick={() => cambiarMes(-1)} className={botonBarra} aria-label="Mes anterior">
-                  <ChevronLeft className="size-6" />
+                  <ChevronLeft className="size-5" />
                 </button>
                 <button onClick={() => cambiarMes(1)} className={botonBarra} aria-label="Mes siguiente">
-                  <ChevronRight className="size-6" />
+                  <ChevronRight className="size-5" />
                 </button>
               </div>
               <span
                 aria-hidden="true"
-                className={`absolute left-1/2 -translate-x-1/2 text-[17px] font-semibold pointer-events-none transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`}
+                className={`absolute left-1/2 -translate-x-1/2 text-[16px] font-semibold pointer-events-none! transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`}
               >
                 {mesVisible}
               </span>
-              <div className="flex">
+              <div className="vidrio flex rounded-full">
                 <button onClick={cargar} className={botonBarra} aria-label="Recargar">
-                  <RefreshCw className={`size-5 ${cargando ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`size-[18px] ${cargando ? 'animate-spin' : ''}`} />
                 </button>
                 <button onClick={() => abrirHoja('perfil')} className={botonBarra} aria-label="Ver cuenta">
-                  <span className="size-8 rounded-full bg-tinta-3/30 text-tinta text-[15px] font-medium grid place-items-center">
+                  <span className="size-8 rounded-full bg-tinta text-fondo text-[14px] font-semibold grid place-items-center">
                     {inicial}
                   </span>
                 </button>
               </div>
             </div>
-            <div className={`h-[0.5px] bg-linea transition-opacity duration-200 ${tituloOculto ? '' : 'opacity-0'}`} />
           </header>
 
           <main className="px-4 pb-[calc(7rem+env(safe-area-inset-bottom,0px))]">
-            <h1 ref={titulo} className="px-1 pt-1 text-[34px] font-bold tracking-tight leading-tight">
+            <h1 ref={titulo} className="px-2 pt-7 text-[17px] font-medium text-tinta-2">
               {mesVisible}
             </h1>
 
             <div className={`transition-opacity duration-200 ${desactualizado ? 'opacity-40' : ''}`}>
               {/* Total del mes */}
-              <div className="px-1 pt-5 pb-6">
-                <p className="text-[48px] font-bold tracking-tight leading-none tabular-nums">
+              <div className="px-2 pt-1.5 pb-7">
+                <p className="text-[clamp(3rem,16vw,4rem)] font-semibold tracking-[-0.045em] leading-none tabular-nums">
                   {money(resumen?.totalGeneral ?? 0)}
                 </p>
-                <p className="mt-2.5 text-[15px] text-tinta-2 tabular-nums">
-                  {resumen
-                    ? `${horas(resumen.totalHoras)} · ${resumen.diasTrabajados} ${resumen.diasTrabajados === 1 ? 'día' : 'días'} · Base ${money(resumen.totalPagoBase)}`
-                    : cargando ? 'Cargando…' : '—'}
-                </p>
+                <dl className="mt-6 flex gap-8">
+                  <Cifra label="Horas">{resumen ? horas(resumen.totalHoras) : '—'}</Cifra>
+                  <Cifra label="Días">{resumen?.diasTrabajados ?? '—'}</Cifra>
+                  <Cifra label="Base">{money(resumen?.totalPagoBase)}</Cifra>
+                </dl>
               </div>
 
               {/* Buscador */}
-              <div className="relative mb-5">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-[18px] text-tinta-2 pointer-events-none" />
+              <div className="relative mb-3">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-[18px] text-tinta-2 pointer-events-none" />
                 <input
                   type="text"
                   enterKeyHint="search"
@@ -219,13 +229,13 @@ export default function Panel({ usuario }) {
                   onChange={(e) => setBusqueda(e.target.value)}
                   placeholder="Buscar día o nota"
                   aria-label="Buscar día o nota"
-                  className="w-full h-10 pl-9 pr-11 rounded-[10px] bg-relleno outline-none placeholder:text-tinta-2"
+                  className="w-full h-12 pl-11 pr-12 rounded-full bg-tarjeta outline-none placeholder:text-tinta-2"
                 />
                 {busqueda && (
                   <button
                     onClick={() => setBusqueda('')}
                     aria-label="Limpiar búsqueda"
-                    className="absolute right-0 top-0 size-10 grid place-items-center active:opacity-40"
+                    className="absolute right-1 top-0 size-12 grid place-items-center active:opacity-40"
                   >
                     <span className="size-[18px] rounded-full bg-tinta-2 text-fondo grid place-items-center">
                       <X className="size-3 stroke-[3]" />
@@ -242,7 +252,7 @@ export default function Panel({ usuario }) {
               )}
 
               {/* Días agrupados por semana: solo la de hoy empieza abierta */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {semanas.map((s) => (
                   <Semana
                     key={s.key}
@@ -270,10 +280,10 @@ export default function Panel({ usuario }) {
         </div>
 
         {/* Botón principal */}
-        <div className="absolute bottom-0 inset-x-0 z-30 flex justify-center pointer-events-none pt-8 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-fondo to-transparent">
+        <div className="absolute bottom-0 inset-x-0 z-30 flex justify-center pointer-events-none pt-8 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-linear-to-t from-fondo to-transparent">
           <button
             onClick={() => abrirHoja('form')}
-            className="pointer-events-auto inline-flex items-center gap-1.5 h-[50px] pl-5 pr-6 rounded-full bg-acento-fondo text-white text-[17px] font-semibold transition-[scale,opacity] duration-150 active:scale-[0.96] active:opacity-85"
+            className="pointer-events-auto inline-flex items-center gap-1.5 h-14 pl-5 pr-6 rounded-full bg-acento-fondo text-white text-[17px] font-semibold shadow-[0_8px_24px_rgb(0_0_0/0.16)] transition-[scale,opacity] duration-150 active:scale-[0.96] active:opacity-85"
           >
             <Plus className="size-5 stroke-[2.5]" />
             Nuevo día
@@ -313,60 +323,75 @@ export default function Panel({ usuario }) {
         }
         return <JornadaForm key={id} jornada={jornada} anio={anio} mes={mes} onClose={onClose} onSaved={cargar} />
       })}
+      {confirmacion}
+    </div>
+  )
+}
+
+function Cifra({ label, children }) {
+  return (
+    <div>
+      <dt className="text-[13px] text-tinta-2">{label}</dt>
+      <dd className="mt-0.5 text-[17px] font-semibold tabular-nums">{children}</dd>
     </div>
   )
 }
 
 /** Una semana: encabezado que pliega/despliega y sus días en la misma tarjeta. */
 function Semana({ semana: s, actual, abierta, fija, tramosPorFecha, onToggle, onElegir }) {
+  const hoy = hoyIso()
   return (
-    <section className="bg-tarjeta rounded-xl overflow-hidden">
+    <section className="bg-tarjeta rounded-[26px] overflow-hidden">
       <button
         onClick={onToggle}
         disabled={fija}
         aria-expanded={abierta}
-        className="fila-tocable w-full flex items-center gap-3 min-h-[60px] px-4 py-2.5 text-left"
+        className="fila-tocable w-full flex items-center gap-3 min-h-[72px] pl-5 pr-4 py-3 text-left"
       >
         <span className="flex-1 min-w-0">
-          <span className="block text-[17px] font-semibold">{actual ? 'Esta semana' : s.rango}</span>
-          <span className="block text-[13px] text-tinta-2">
+          <span className="block text-[17px] font-semibold tracking-tight">{actual ? 'Esta semana' : s.rango}</span>
+          <span className="block mt-0.5 text-[14px] text-tinta-2">
             {actual && `${s.rango} · `}{s.diasSemana} {s.diasSemana === 1 ? 'día' : 'días'}
           </span>
         </span>
         <span className="text-[17px] font-semibold tabular-nums">{money(s.totalSemana)}</span>
-        <ChevronRight className={`size-5 shrink-0 text-tinta-3 transition-transform duration-300 ease-ios ${abierta ? 'rotate-90' : ''}`} />
+        <ChevronDown className={`size-5 shrink-0 text-tinta-3 transition-transform duration-300 ease-ios ${abierta ? 'rotate-180' : ''}`} />
       </button>
 
       <div className="plegable" data-abierta={abierta} inert={!abierta}>
         <div>
-          <div className="grupo">
-            <span className="block" />
-            {s.items.map((j) => (
-              <button
-                key={j.id}
-                onClick={() => onElegir(j)}
-                className="fila-tocable w-full flex items-center justify-between gap-3 min-h-[60px] px-4 py-2.5 text-left"
-              >
-                <span className="min-w-0">
-                  <span className="block text-[17px]">
-                    {diaSemana(j.fecha)} {Number(j.fecha.slice(8))}
+          <div className="px-2 pb-2">
+            {s.items.map((j) => {
+              const f = diaFecha(j.fecha)
+              return (
+                <button
+                  key={j.id}
+                  onClick={() => onElegir(j)}
+                  aria-label={`${diaSemana(j.fecha)} ${Number(f.numero)}, ${money(j.total)}`}
+                  className="fila-tocable w-full flex items-center gap-3 min-h-16 px-2 py-1.5 rounded-[20px] text-left"
+                >
+                  <span className={`shrink-0 w-12 h-[52px] rounded-2xl flex flex-col items-center justify-center ${j.fecha === hoy ? 'bg-acento-fondo text-white' : 'bg-fondo dark:bg-relleno'}`}>
+                    <span className={`text-[12px] leading-tight ${j.fecha === hoy ? '' : 'text-tinta-2'}`}>{f.dia}</span>
+                    <span className="text-[18px] font-semibold leading-tight tabular-nums">{Number(f.numero)}</span>
                   </span>
-                  <span className="block text-[13px] text-tinta-2 truncate">
-                    {j.asistio
-                      ? [
-                          `${j.entrada ?? '—'} – ${j.salida ?? '—'}`,
-                          horas(j.horas),
-                          tramosPorFecha[j.fecha] > 1 && 'Turno partido',
-                          j.nota,
-                        ].filter(Boolean).join(' · ')
-                      : j.nota || 'No asistió'}
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[16px] font-medium tabular-nums truncate">
+                      {j.asistio ? `${j.entrada ?? '—'} – ${j.salida ?? '—'}` : 'No asistió'}
+                    </span>
+                    <span className="block text-[14px] text-tinta-2 truncate">
+                      {[
+                        j.asistio && horas(j.horas),
+                        tramosPorFecha[j.fecha] > 1 && 'Turno partido',
+                        j.nota,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
-                </span>
-                <span className={`shrink-0 text-[17px] tabular-nums ${j.asistio ? '' : 'text-tinta-2'}`}>
-                  {money(j.total)}
-                </span>
-              </button>
-            ))}
+                  <span className={`shrink-0 pr-2 text-[16px] font-medium tabular-nums ${j.asistio ? '' : 'text-tinta-2'}`}>
+                    {money(j.total)}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
       </div>

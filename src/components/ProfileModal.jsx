@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { money, horas, nombreMes } from '../lib/format.js'
 import { getTema, alternarTema } from '../theme.js'
 import Sheet from './Sheet.jsx'
-import { Grupo, Dato, Accion, Interruptor, BotonTexto } from './ui.jsx'
+import { Grupo, Dato, Accion, Interruptor, BotonIcono } from './ui.jsx'
 
 /** Perfil del usuario: cuenta, resumen del mes que se está viendo y ajustes. */
 export default function ProfileModal({ usuario, resumen, anio, mes, esAdmin, onOpenAdmin, onClose, onLogout }) {
@@ -23,13 +23,13 @@ export default function ProfileModal({ usuario, resumen, anio, mes, esAdmin, onO
     <Sheet
       titulo="Cuenta"
       onClose={onClose}
-      derecha={(cerrar) => <BotonTexto fuerte onClick={() => cerrar()}>Listo</BotonTexto>}
+      derecha={(cerrar) => <BotonIcono icono={X} label="Cerrar" onClick={() => cerrar()} />}
     >
       {(cerrar) => (
         <>
           <Grupo>
             <div className="flex items-center gap-3 px-4 py-3">
-              <span className="size-12 shrink-0 rounded-full bg-tinta-3/30 text-xl font-medium grid place-items-center">
+              <span className="size-12 shrink-0 rounded-full bg-relleno text-xl font-semibold grid place-items-center">
                 {nombre.charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0">
@@ -48,9 +48,6 @@ export default function ProfileModal({ usuario, resumen, anio, mes, esAdmin, onO
                 {money(Math.round(Number(resumen.totalGeneral) / resumen.diasTrabajados))}
               </Dato>
             )}
-          </Grupo>
-
-          <Grupo>
             <Dato label="Pago base">{money(resumen?.totalPagoBase)}</Dato>
             <Dato label="Comisión">{money(resumen?.totalComision)}</Dato>
             <Dato label="Total" fuerte>{money(resumen?.totalGeneral)}</Dato>

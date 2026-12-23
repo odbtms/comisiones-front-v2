@@ -44,12 +44,12 @@ export default function Login() {
     setError(null)
   }
 
-  const input = 'block w-full min-h-12 px-4 py-3 bg-transparent outline-none placeholder:text-tinta-3'
+  const input = 'block w-full min-h-14 px-5 py-3 bg-transparent outline-none placeholder:text-tinta-3'
 
   return (
     <div className="min-h-dvh flex flex-col justify-center px-5 pt-[max(2rem,env(safe-area-inset-top,0px))] pb-[max(2rem,env(safe-area-inset-bottom,0px))]">
       <div className="w-full max-w-sm mx-auto">
-        <h1 className="text-[34px] font-bold tracking-tight leading-tight">
+        <h1 className="text-[40px] font-semibold tracking-[-0.035em] leading-tight">
           {esRegistro ? 'Crear cuenta' : 'Comisiones'}
         </h1>
         <p className="mt-1 mb-8 text-[17px] text-tinta-2">
@@ -57,7 +57,7 @@ export default function Login() {
         </p>
 
         <form onSubmit={enviar}>
-          <div className="grupo bg-tarjeta rounded-xl overflow-hidden">
+          <div className="grupo bg-tarjeta rounded-[24px] overflow-hidden">
             {esRegistro && (
               <div>
                 <input
@@ -98,7 +98,7 @@ export default function Login() {
 
           <button
             type="submit" disabled={cargando}
-            className="mt-6 w-full min-h-[50px] rounded-xl bg-acento-fondo text-white text-[17px] font-semibold transition-[scale,opacity] duration-150 active:scale-[0.98] active:opacity-80 disabled:opacity-50"
+            className="mt-6 w-full min-h-14 rounded-full bg-acento-fondo text-white text-[17px] font-semibold transition-[scale,opacity] duration-150 active:scale-[0.98] active:opacity-80 disabled:opacity-50"
           >
             {cargando ? 'Un momento…' : esRegistro ? 'Crear cuenta' : 'Ingresar'}
           </button>

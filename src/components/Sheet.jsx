@@ -4,6 +4,11 @@ const CURVA = 'cubic-bezier(0.32, 0.72, 0, 1)' // la curva de las hojas de iOS
 const ABRIR_MS = 420
 const CERRAR_MS = 280
 
+const ABAJO = 'translateY(calc(100% + 24px))' // incluye el margen con el borde
+
+// Hojas abiertas, de abajo hacia arriba: Esc solo cierra la de más arriba.
+const pila = []
+
 const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 // Desde 640px la hoja es un diálogo centrado y no se arrastra.
 const esCelular = () => window.matchMedia('(max-width: 639px)').matches
@@ -12,12 +17,14 @@ const esCelular = () => window.matchMedia('(max-width: 639px)').matches
  * Hoja que sube desde abajo, como las de iOS. Se cierra deslizando la cabecera
  * hacia abajo, tocando el fondo o con Esc, y siempre sale por donde entró.
  *
+ * Con `compacta` no lleva cabecera, solo el agarre (ej: confirmaciones).
+ *
  * `children`, `izquierda` y `derecha` pueden ser funciones: reciben `cerrar`,
  * que anima la salida y recién después desmonta. Mientras baja no bloquea lo de
  * atrás y se la puede volver a agarrar, salvo con `cerrar({ definitivo: true })`
  * (ej: ya se guardó o se pasó a otra hoja).
  */
-export default function Sheet({ titulo, izquierda, derecha, onClose, children }) {
+export default function Sheet({ titulo, izquierda, derecha, compacta, onClose, children }) {
   const raiz = useRef(null)
   const panel = useRef(null)
   const fondo = useRef(null)
@@ -34,11 +41,11 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
     const quieto = sinMovimiento() || !esCelular()
     const actual = getComputedStyle(p)
     const desde = desdeAbajo
-      ? { transform: quieto ? 'none' : 'translateY(100%)', opacity: quieto ? 0 : 1 }
+      ? { transform: quieto ? 'none' : ABAJO, opacity: quieto ? 0 : 1 }
       : { transform: actual.transform, opacity: actual.opacity }
     const hasta = abrir
       ? { transform: 'translateY(0)', opacity: 1 }
-      : { transform: quieto ? 'none' : 'translateY(100%)', opacity: quieto ? 0 : 1 }
+      : { transform: quieto ? 'none' : ABAJO, opacity: quieto ? 0 : 1 }
     const fondoDesde = desdeAbajo ? 0 : getComputedStyle(f).opacity
     for (const el of [p, f]) el.getAnimations().forEach((a) => a.cancel())
     const opciones = { duration: quieto ? 180 : ms, easing: CURVA, fill: 'both' }
@@ -60,10 +67,14 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
     cerrando.current = false
     animar(true, ABRIR_MS, true)
     panel.current.focus({ preventScroll: true })
-    const onEsc = (e) => e.key === 'Escape' && cerrar()
+    pila.push(p)
+    const onEsc = (e) => {
+      if (e.key === 'Escape' && pila.at(-1) === p) cerrar()
+    }
     window.addEventListener('keydown', onEsc)
     return () => {
       window.removeEventListener('keydown', onEsc)
+      pila.splice(pila.indexOf(p), 1)
       // Devuelve el foco solo si otra hoja no lo tomó mientras esta bajaba.
       const foco = document.activeElement
       if (!foco || foco === document.body || p.contains(foco)) previo?.focus?.({ preventScroll: true })
@@ -127,7 +138,7 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
   const pintar = (nodo) => (typeof nodo === 'function' ? nodo(cerrar) : nodo)
 
   return (
-    <div ref={raiz} className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
+    <div ref={raiz} className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4">
       <div ref={fondo} className="absolute inset-0 bg-black/40" onClick={() => cerrar()} />
       <div
         ref={panel}
@@ -135,7 +146,7 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
         aria-modal="true"
         aria-label={titulo}
         tabIndex={-1}
-        className="relative w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden outline-none bg-fondo dark:bg-hoja rounded-t-[14px] sm:rounded-[14px]"
+        className="relative w-full max-w-md max-h-[calc(100dvh-3.5rem-env(safe-area-inset-top,0px))] flex flex-col overflow-hidden outline-none hoja bg-hoja rounded-[34px]"
       >
         <div
           className="shrink-0 touch-none select-none pointer-events-auto"
@@ -144,14 +155,16 @@ export default function Sheet({ titulo, izquierda, derecha, onClose, children })
           onPointerUp={soltar}
           onPointerCancel={soltar}
         >
-          <div className="mx-auto mt-1.5 h-[5px] w-9 rounded-full bg-tinta-3/50 sm:invisible" />
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center min-h-12 px-4 pb-1">
-            <div className="justify-self-start">{pintar(izquierda)}</div>
-            <h2 className="text-[17px] font-semibold">{titulo}</h2>
-            <div className="justify-self-end">{pintar(derecha)}</div>
-          </div>
+          <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-tinta-3/50 sm:invisible" />
+          {compacta ? <div className="h-3" /> : (
+            <div className="flex items-center gap-3 min-h-15 pl-4 pr-3 pt-1 pb-2">
+              {izquierda && <div className="-ml-1">{pintar(izquierda)}</div>}
+              <h2 className={`flex-1 min-w-0 truncate text-[18px] font-semibold tracking-tight ${izquierda ? '' : 'pl-2'}`}>{titulo}</h2>
+              {pintar(derecha)}
+            </div>
+          )}
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           {pintar(children)}
         </div>
       </div>

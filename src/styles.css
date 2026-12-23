@@ -3,33 +3,37 @@
 /* Modo oscuro por clase: las utilidades dark:* responden a .dark en <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Paleta única: grises del sistema + un solo acento. Cambia sola en oscuro. */
+/* Paleta única: neutros + un solo acento. Cambia sola en oscuro. */
 :root {
-  --fondo: #f2f2f7;
-  --hoja: #f2f2f7;
+  --fondo: #f4f4f6;
+  --hoja: #f4f4f6;
   --tarjeta: #ffffff;
-  --relleno: #e4e4ea;
-  --tinta: #000000;
-  --tinta-2: #66666b;
-  --tinta-3: #aeaeb2;
-  --linea: rgb(60 60 67 / 0.18);
-  --acento: #0068e0;
-  --peligro: #d70015;
+  --relleno: #e7e7ec;
+  --vidrio: rgb(255 255 255 / 0.72);
+  --borde-vidrio: rgb(0 0 0 / 0.06);
+  --tinta: #101014;
+  --tinta-2: #64646c;
+  --tinta-3: #a9a9b2;
+  --linea: rgb(16 16 20 / 0.08);
+  --acento: #2f5bea;
+  --peligro: #d0213a;
 }
 .dark {
-  --fondo: #000000;
-  --hoja: #1c1c1e;
-  --tarjeta: #1c1c1e;
-  --relleno: #1c1c1e;
-  --tinta: #ffffff;
-  --tinta-2: #98989f;
-  --tinta-3: #636366;
-  --linea: rgb(84 84 88 / 0.6);
-  --acento: #0a84ff;
-  --peligro: #ff453a;
+  --fondo: #08080a;
+  --hoja: #161619;
+  --tarjeta: #161619;
+  --relleno: #2a2a30;
+  --vidrio: rgb(38 38 44 / 0.72);
+  --borde-vidrio: rgb(255 255 255 / 0.1);
+  --tinta: #f6f6f8;
+  --tinta-2: #9c9ca6;
+  --tinta-3: #66666f;
+  --linea: rgb(255 255 255 / 0.08);
+  --acento: #8aa4ff;
+  --peligro: #ff6474;
 }
-/* Dentro de una hoja las tarjetas suben un nivel, como en iOS. */
-.dark [role="dialog"] { --tarjeta: #2c2c2e; }
+/* Dentro de una hoja las tarjetas suben un nivel. */
+.dark .hoja { --tarjeta: #222227; --relleno: #33333a; }
 
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -42,7 +46,8 @@
   --color-tinta-3: var(--tinta-3);
   --color-linea: var(--linea);
   --color-acento: var(--acento);
-  --color-acento-fondo: #0068e0;
+  --color-acento-fondo: #2f5bea;
+  --color-peligro-fondo: #d0213a;
   --color-peligro: var(--peligro);
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -66,18 +71,29 @@ button {
   cursor: pointer;
 }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
-[role="dialog"]:focus-visible, input:focus-visible, textarea:focus-visible { outline: none; }
+.hoja:focus-visible, input:focus-visible, textarea:focus-visible { outline: none; }
 
-/* Separadores con sangría entre filas, como las listas de iOS. */
+/* Separadores suaves entre filas. */
 .grupo > * + * { position: relative; }
 .grupo > * + *::before {
   content: "";
   position: absolute;
   top: 0;
-  right: 0;
+  right: 16px;
   left: 16px;
-  height: 0.5px;
+  height: 1px;
   background: var(--linea);
+}
+
+/* Controles que flotan sobre la lista: vidrio esmerilado. */
+.vidrio {
+  background: var(--vidrio);
+  backdrop-filter: blur(16px) saturate(170%);
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: inset 0 0 0 1px var(--borde-vidrio), 0 4px 16px rgb(0 0 0 / 0.06);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vidrio { background: var(--tarjeta); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* Al apoyar el dedo la fila se marca al instante; al soltar se desvanece. */
@@ -106,7 +122,9 @@ input[type="date"], input[type="time"] {
   color-scheme: light;
 }
 .dark input[type="date"], .dark input[type="time"] { color-scheme: dark; }
-input::-webkit-date-and-time-value { text-align: right; }
+input::-webkit-date-and-time-value { text-align: center; }
+/* El campo entero abre el selector: no hace falta el ícono del navegador. */
+input::-webkit-calendar-picker-indicator { margin-left: 4px; opacity: 0.5; }
 input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button { display: none; }
 

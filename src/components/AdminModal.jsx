@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { getAdminUsuarios, eliminarAdminUsuario } from '../api.js'
 import { money, fechaCorta } from '../lib/format.js'
 import Sheet from './Sheet.jsx'
-import { Grupo, Dato, Accion, BotonTexto } from './ui.jsx'
+import { useConfirmar } from './Confirmar.jsx'
+import { Grupo, Dato, Accion, BotonIcono } from './ui.jsx'
 
 /**
  * Panel de administración (solo lo abre el usuario admin). Lista los usuarios
@@ -13,6 +15,7 @@ export default function AdminModal({ onClose }) {
   const [usuarios, setUsuarios] = useState(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState(null)
+  const [confirmar, confirmacion] = useConfirmar()
   const [borrandoId, setBorrandoId] = useState(null)
 
   async function cargar() {
@@ -30,9 +33,12 @@ export default function AdminModal({ onClose }) {
 
   async function eliminar(u) {
     const quien = u.nombre || u.email
-    if (!window.confirm(
-      `¿Eliminar a "${quien}"?\n\nSe borrarán su cuenta y sus ${u.jornadas} jornada(s). Esta acción no se puede deshacer.`
-    )) return
+    const ok = await confirmar({
+      titulo: `¿Eliminar a ${quien}?`,
+      texto: `Se borrarán su cuenta y ${u.jornadas === 1 ? 'su jornada' : `sus ${u.jornadas} jornadas`}. No se puede deshacer.`,
+      accion: 'Eliminar',
+    })
+    if (!ok) return
     setBorrandoId(u.id)
     setError(null)
     try {
@@ -52,10 +58,11 @@ export default function AdminModal({ onClose }) {
   const total = usuarios?.length ?? 0
 
   return (
+    <>
     <Sheet
       titulo="Administración"
       onClose={onClose}
-      derecha={(cerrar) => <BotonTexto fuerte onClick={() => cerrar()}>Listo</BotonTexto>}
+      derecha={(cerrar) => <BotonIcono icono={X} label="Cerrar" onClick={() => cerrar()} />}
     >
       {cargando && <p className="text-center py-10 text-[15px] text-tinta-2">Cargando usuarios…</p>}
 
@@ -95,5 +102,7 @@ export default function AdminModal({ onClose }) {
         </div>
       ))}
     </Sheet>
+    {confirmacion}
+    </>
   )
 }
